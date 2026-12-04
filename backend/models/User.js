@@ -51,6 +51,45 @@ const userSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    headline: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    bio: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    location: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    semester: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    graduationYear: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    cgpa: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    skills: {
+      type: [String],
+      default: [],
+    },
+    socialLinks: {
+      linkedin: { type: String, trim: true, default: '' },
+      github: { type: String, trim: true, default: '' },
+      portfolio: { type: String, trim: true, default: '' },
+    },
     isVerified: {
       type: Boolean,
       default: false,

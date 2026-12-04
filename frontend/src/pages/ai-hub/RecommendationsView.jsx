@@ -12,6 +12,7 @@ import {
 import DashboardLayout from '../../components/DashboardLayout';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
+import { studentNavItems } from '../../utils/studentNav';
 
 const facultyNavItems = [
   { label: '← AI Hub', to: '/ai-hub' },
@@ -20,12 +21,6 @@ const facultyNavItems = [
   { label: 'Email Studio', to: '/ai-hub/email' },
   { label: 'Feedback', to: '/ai-hub/feedback' },
   { label: 'Poster Studio', to: '/ai-hub/poster' },
-];
-
-const studentNavItems = [
-  { label: 'Browse Events', to: '/dashboard' },
-  { label: '🎯 AI Recommendations', to: '/ai-hub/recommendations' },
-  { label: '🎟️ My Registrations', to: '/dashboard/registrations' },
 ];
 
 const RecommendationsView = () => {

@@ -1,13 +1,7 @@
 import { useEffect, useState } from 'react';
 import DashboardLayout from '../../components/DashboardLayout';
 import api from '../../api/axios';
-
-const navItems = [
-  { label: 'Browse Events', to: '/dashboard' },
-  { label: 'My Registrations', to: '/dashboard/registrations' },
-  { label: 'Certificates', to: '/dashboard/certificates' },
-  { label: 'Profile', to: '/dashboard/profile' },
-];
+import { studentNavItems } from '../../utils/studentNav';
 
 const paymentStyles = {
   not_required: 'bg-gray-500/15 text-gray-500',
@@ -28,7 +22,7 @@ const MyRegistrations = () => {
   }, []);
 
   return (
-    <DashboardLayout navItems={navItems}>
+    <DashboardLayout navItems={studentNavItems}>
       <h1 className="font-display text-2xl font-semibold mb-6">My Registrations</h1>
 
       {loading && <p className="opacity-60 text-sm">Loading...</p>}

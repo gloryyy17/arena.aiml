@@ -105,28 +105,33 @@ const EmailStudio = () => {
     }
   };
 
+  const parseCustomRecipients = (text) =>
+    (text || '')
+      .split(/[\n,;\s]+/)
+      .map((e) => e.trim())
+      .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+
+  const parsedCustomEmails = parseCustomRecipients(form.customRecipientsText);
+
   const handleSendCampaign = async () => {
     if (!generatedEmail) return;
+
+    if (form.recipientType === 'custom' && parsedCustomEmails.length === 0) {
+      setError('Please enter at least one valid email address (e.g. student@sbjit.edu.in).');
+      return;
+    }
 
     setSending(true);
     setError('');
 
     try {
-      let customRecipients = [];
-      if (form.recipientType === 'custom' && form.customRecipientsText) {
-        customRecipients = form.customRecipientsText
-          .split(/[\n,]+/)
-          .map((e) => e.trim())
-          .filter((e) => e.length > 0);
-      }
-
       const res = await api.post('/ai/email/send', {
         campaignName: `${form.emailType.toUpperCase()}: ${form.eventTitle}`,
         subject: generatedEmail.subject,
         htmlBody: generatedEmail.html_body,
         plainText: generatedEmail.plain_text,
         recipientType: form.recipientType,
-        customRecipients,
+        customRecipients: parsedCustomEmails,
         confirmSend: true, // Explicit confirmation
       });
 
@@ -235,23 +240,36 @@ const EmailStudio = () => {
                 className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-white dark:bg-[#242429] outline-none focus:border-accent transition-colors"
               >
                 <option value="all_students">All Active Students</option>
+                <option value="sbjit_domain">S.B. Jain Institutional Users (@sbjit.edu.in)</option>
                 <option value="registered_participants">Registered Event Attendees</option>
                 <option value="faculty">Faculty Members</option>
-                <option value="custom">Custom Email List / CSV Text</option>
+                <option value="custom">Custom Email Address(es) (@sbjit.edu.in / Any)</option>
               </select>
             </div>
 
-            {form.recipientType === 'custom' && (
+            {(form.recipientType === 'custom' || form.recipientType === 'sbjit_domain') && (
               <div>
-                <label className="block text-xs font-mono uppercase tracking-wider opacity-60 mb-1.5">Paste Emails (Comma or Newline Separated)</label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-mono uppercase tracking-wider opacity-60">
+                    {form.recipientType === 'sbjit_domain'
+                      ? 'Additional @sbjit.edu.in / Custom Emails (Optional)'
+                      : 'Recipient Email Addresses (Comma or Newline Separated)'}
+                  </label>
+                  <span className="text-[11px] font-mono text-accent font-semibold">
+                    {parsedCustomEmails.length} valid
+                  </span>
+                </div>
                 <textarea
                   name="customRecipientsText"
                   value={form.customRecipientsText}
                   onChange={handleInputChange}
-                  placeholder="student1@campus.edu, student2@campus.edu"
+                  placeholder="student@sbjit.edu.in, coordinator@sbjit.edu.in, custom@gmail.com"
                   rows={2}
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-border-light dark:border-border-dark bg-white dark:bg-[#242429] outline-none focus:border-accent transition-colors font-mono text-xs"
                 />
+                <p className="text-[11px] opacity-60 mt-1">
+                  Supports <span className="font-mono">@sbjit.edu.in</span> institutional addresses and any external email.
+                </p>
               </div>
             )}
 
@@ -336,20 +354,27 @@ const EmailStudio = () => {
 
             {/* Send Success Toast */}
             {sendSuccess && (
-              <div className="p-4 rounded-2xl bg-green-500/10 border border-green-500/20 text-green-500 text-xs flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <CheckCircle size={18} />
-                  <span>{sendSuccess.message}</span>
+              <div className="space-y-2">
+                <div className="p-4 rounded-2xl bg-green-500/10 border border-green-500/20 text-green-600 dark:text-green-400 text-xs flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle size={18} className="shrink-0" />
+                    <span>{sendSuccess.message}</span>
+                  </div>
+                  {sendSuccess.campaign?.previewUrl && (
+                    <a
+                      href={sendSuccess.campaign.previewUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline font-mono font-bold"
+                    >
+                      View Email Preview ↗
+                    </a>
+                  )}
                 </div>
-                {sendSuccess.campaign?.previewUrl && (
-                  <a
-                    href={sendSuccess.campaign.previewUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline font-mono"
-                  >
-                    View Ethereal Email Preview ↗
-                  </a>
+                {sendSuccess.warning && (
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-[11px] font-mono">
+                    ⚠️ {sendSuccess.warning}
+                  </div>
                 )}
               </div>
             )}
@@ -478,9 +503,28 @@ const EmailStudio = () => {
 
               <div className="p-4 rounded-2xl bg-white dark:bg-[#242429] border border-border-light dark:border-border-dark space-y-2 text-xs">
                 <p><strong className="opacity-60">Subject:</strong> {generatedEmail?.subject}</p>
-                <p><strong className="opacity-60">Audience:</strong> {form.recipientType}</p>
+                <p>
+                  <strong className="opacity-60">Audience:</strong>{' '}
+                  {form.recipientType === 'sbjit_domain'
+                    ? '@sbjit.edu.in Institutional Users'
+                    : form.recipientType === 'custom'
+                      ? `Custom (${parsedCustomEmails.length} recipient${parsedCustomEmails.length === 1 ? '' : 's'})`
+                      : form.recipientType}
+                </p>
+                {parsedCustomEmails.length > 0 && (
+                  <p className="font-mono text-[11px] text-accent break-all">
+                    <strong className="opacity-60 text-ink-light dark:text-ink-dark">To:</strong>{' '}
+                    {parsedCustomEmails.join(', ')}
+                  </p>
+                )}
                 <p><strong className="opacity-60">Sender:</strong> Arena AIML Broadcast System</p>
               </div>
+
+              {error && (
+                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs flex items-center gap-2">
+                  <AlertTriangle size={15} className="shrink-0" /> {error}
+                </div>
+              )}
 
               <div className="flex items-center gap-3 pt-2">
                 <button

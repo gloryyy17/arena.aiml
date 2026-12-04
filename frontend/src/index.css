@@ -22,3 +22,28 @@ body {
 h1, h2, h3, h4 {
   @apply font-display;
 }
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 0;
+  }
+  body {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .certificate-print-page {
+    page-break-after: always;
+    break-after: page;
+    width: 100vw;
+    height: 100vh;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+  }
+  .certificate-print-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+}

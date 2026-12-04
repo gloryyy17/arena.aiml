@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import html2canvas from 'html2canvas';
+import { exportElementAsPng } from '../../utils/exportImage';
 import {
   Palette,
   Sparkles,
@@ -192,30 +192,17 @@ const PosterGenerator = () => {
     }, 600);
   };
 
-  // Download high-resolution PNG using html2canvas
+  // Download high-resolution PNG using native SVG/Canvas exporter
   const handleDownload = async () => {
     const node = posterRef.current;
     if (!node) return;
 
     setStatusMsg('Generating high-resolution poster download...');
     try {
-      const canvas = await html2canvas(node, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        backgroundColor: '#0F0F12',
-        logging: false,
-      });
+      const filename = `${(form.eventName || 'Event').replace(/\s+/g, '_')}_Poster.png`;
+      await exportElementAsPng(node, filename, { scale: 2, backgroundColor: '#0A0C14' });
 
-      const pngURL = canvas.toDataURL('image/png');
-      const dlLink = document.createElement('a');
-      dlLink.download = `${(form.eventName || 'Event').replace(/\s+/g, '_')}_Poster.png`;
-      dlLink.href = pngURL;
-      document.body.appendChild(dlLink);
-      dlLink.click();
-      document.body.removeChild(dlLink);
-
-      setStatusMsg('Poster downloaded successfully! 🎉');
+      setStatusMsg('Poster downloaded successfully!');
       setTimeout(() => setStatusMsg(''), 3000);
     } catch (err) {
       console.error('Poster download error:', err);
@@ -284,7 +271,7 @@ const PosterGenerator = () => {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
         <div>
           <div className="inline-flex items-center gap-2 text-xs font-mono text-pink-500 bg-pink-500/10 px-3 py-1 rounded-full mb-2">
-            <Palette size={14} /> Generic College Event Poster Template
+            <Palette size={14} /> S.B. Jain • Event Poster Studio
           </div>
           <h1 className="font-display text-2xl md:text-3xl font-semibold">Event Poster Studio</h1>
           <p className="text-sm opacity-60">
@@ -551,7 +538,7 @@ const PosterGenerator = () => {
           </div>
         </div>
 
-        {/* Right Preview: Live Generic College Event Poster Template */}
+        {/* Right Preview: Live College Event Poster */}
         <div className="lg:col-span-6 space-y-4">
           <div className="flex items-center justify-between px-1">
             <span className="text-xs font-mono uppercase tracking-wider opacity-60 flex items-center gap-1.5">
@@ -563,7 +550,7 @@ const PosterGenerator = () => {
           </div>
 
           <div className="overflow-x-auto pb-4 flex justify-center">
-            {/* THE GENERIC MODERN REUSABLE POSTER TEMPLATE */}
+            {/* THE MODERN REUSABLE POSTER TEMPLATE */}
             <div
               ref={posterRef}
               id="poster-render-node"

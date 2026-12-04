@@ -5,8 +5,11 @@ const Event = require('../models/Event');
 const { isDbConnected } = require('../config/db');
 
 let generateCertificatePDF = null;
+let generateBatchCertificatesPDFBuffer = null;
 try {
-  generateCertificatePDF = require('../services/certificateServices').generateCertificatePDF;
+  const certServices = require('../services/certificateServices');
+  generateCertificatePDF = certServices.generateCertificatePDF;
+  generateBatchCertificatesPDFBuffer = certServices.generateBatchCertificatesPDFBuffer;
 } catch (err) {
   console.warn('[CertificateController] certificateServices not loaded:', err.message);
 }
@@ -352,6 +355,72 @@ const generateAICitation = async (req, res, next) => {
   }
 };
 
+// @desc    Generate and download a multi-page PDF (1 certificate per page) for batch or single certificates
+// @route   POST /api/certificates/batch-pdf
+// @access  Private (Faculty, Admin, or Student for their own certificate)
+const downloadBatchCertificatesPDF = async (req, res, next) => {
+  try {
+    if (!generateBatchCertificatesPDFBuffer) {
+      return res.status(500).json({ success: false, message: 'PDF generation service is unavailable.' });
+    }
+
+    const {
+      participants = [],
+      participantName,
+      eventName = 'College Event',
+      certificateType = 'Participation',
+      citation,
+      organizerName = req.user?.name || 'Faculty Coordinator',
+      hodName = 'Dr. Animesh Tayal',
+      verificationId,
+    } = req.body;
+
+    let items = [];
+    if (Array.isArray(participants) && participants.length > 0) {
+      items = participants
+        .map((p) => (typeof p === 'string' ? { participantName: p.trim() } : p))
+        .filter((p) => p && p.participantName);
+    } else if (participantName) {
+      items = [{ participantName: participantName.trim(), verificationId }];
+    }
+
+    if (items.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Provide at least one participant name to generate certificate PDF.',
+      });
+    }
+
+    const certPayloads = items.map((item) => {
+      const vId = item.verificationId || `CERT-SBJ-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+      const name = item.participantName;
+      return {
+        participantName: name,
+        eventName: item.eventName || eventName,
+        certificateType: item.certificateType || certificateType,
+        citation: item.citation || citation || undefined,
+        organizerName: item.organizerName || organizerName,
+        hodName: item.hodName || hodName,
+        verificationId: vId,
+      };
+    });
+
+    const pdfBuffer = await generateBatchCertificatesPDFBuffer(certPayloads);
+    const safeEventSlug = (eventName || 'Certificates').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const filename =
+      certPayloads.length === 1
+        ? `Certificate_${certPayloads[0].participantName.replace(/[^a-zA-Z0-9_-]+/g, '_')}_${safeEventSlug}.pdf`
+        : `Batch_Certificates_${safeEventSlug}.pdf`;
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    return res.status(200).send(pdfBuffer);
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   markAttendance,
   generateCertificate,
@@ -359,4 +428,5 @@ module.exports = {
   verifyCertificate,
   getEventCertificates,
   generateAICitation,
+  downloadBatchCertificatesPDF,
 };

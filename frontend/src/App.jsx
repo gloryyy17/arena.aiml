@@ -6,9 +6,12 @@ import EventDetails from './pages/EventDetails';
 import DashboardRouter from './pages/DashboardRouter';
 import CreateEvent from './pages/faculty/CreateEvent';
 import MyRegistrations from './pages/student/MyRegistrations';
+import StudentCertificates from './pages/student/StudentCertificates';
+import StudentProfile from './pages/student/StudentProfile';
 import EventRegistrations from './pages/faculty/EventRegistrations';
 import ProtectedRoute from './components/ProtectedRoute';
 import ChatWidget from './components/ChatWidget';
+import { useAuth } from './context/AuthContext';
 
 // AI Hub Pages
 import AIHub from './pages/ai-hub/AIHub';
@@ -20,6 +23,11 @@ import ChatbotPage from './pages/ai-hub/ChatbotPage';
 import FeedbackAnalysis from './pages/ai-hub/FeedbackAnalysis';
 import RecommendationsView from './pages/ai-hub/RecommendationsView';
 import PromptSystemView from './pages/ai-hub/PromptSystemView';
+
+const CertificatesRouteView = () => {
+  const { user } = useAuth();
+  return user?.role === 'student' ? <StudentCertificates /> : <CertificateGenerator />;
+};
 
 function App() {
   return (
@@ -61,8 +69,16 @@ function App() {
         <Route
           path="/dashboard/certificates"
           element={
-            <ProtectedRoute allowedRoles={['faculty', 'admin']}>
-              <CertificateGenerator />
+            <ProtectedRoute allowedRoles={['student', 'faculty', 'admin']}>
+              <CertificatesRouteView />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dashboard/profile"
+          element={
+            <ProtectedRoute allowedRoles={['student', 'faculty', 'admin']}>
+              <StudentProfile />
             </ProtectedRoute>
           }
         />

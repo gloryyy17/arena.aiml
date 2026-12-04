@@ -25,7 +25,7 @@ const DashboardLayout = ({ children, navItems = [] }) => {
   return (
     <div className="min-h-screen flex">
       {/* Sidebar */}
-      <aside className="w-64 border-r border-border-light dark:border-border-dark px-6 py-8 hidden md:flex flex-col justify-between shrink-0">
+      <aside className="w-64 border-r border-border-light dark:border-border-dark px-6 py-8 hidden md:flex flex-col justify-between shrink-0 print:hidden">
         <div>
           <Link to="/dashboard" className="font-display text-xl font-semibold flex items-center gap-2 mb-8">
             <span>AIML Arena</span>
@@ -78,7 +78,7 @@ const DashboardLayout = ({ children, navItems = [] }) => {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="flex items-center justify-between px-6 md:px-10 py-5 border-b border-border-light dark:border-border-dark bg-bg-light/80 dark:bg-bg-dark/80 backdrop-blur-md sticky top-0 z-30">
+        <header className="flex items-center justify-between px-6 md:px-10 py-5 border-b border-border-light dark:border-border-dark bg-bg-light/80 dark:bg-bg-dark/80 backdrop-blur-md sticky top-0 z-30 print:hidden">
           <div>
             <p className="text-xs font-mono uppercase tracking-wider opacity-60">
               {user?.department || 'Arena AIML Platform'} • {user?.role?.toUpperCase()}
@@ -106,7 +106,7 @@ const DashboardLayout = ({ children, navItems = [] }) => {
           </div>
         </header>
 
-        <main className="p-6 md:p-10 flex-1">{children}</main>
+        <main className="p-6 md:p-10 flex-1 print:p-0">{children}</main>
       </div>
     </div>
   );

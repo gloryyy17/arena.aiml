@@ -23,6 +23,19 @@ class MockStore {
         role: 'student',
         department: 'AI & Data Science',
         studentId: 'AIML-2026-042',
+        headline: 'B.Tech AI & ML Undergraduate • Full-Stack & Agentic AI Builder',
+        bio: 'Passionate about building practical AI systems, participating in campus hackathons, and collaborating on open-source student projects at S.B. Jain Institute.',
+        location: 'Nagpur, Maharashtra • S.B. Jain Institute',
+        semester: '6th Semester',
+        graduationYear: '2027',
+        cgpa: '8.9',
+        skills: ['Python', 'Machine Learning', 'React', 'Node.js', 'Tailwind CSS', 'Prompt Engineering'],
+        interests: ['AI & ML', 'Hackathons', 'Web Development', 'Cloud Computing'],
+        socialLinks: {
+          linkedin: 'https://linkedin.com/in/aarav-sharma-aiml',
+          github: 'https://github.com/aarav-aiml',
+          portfolio: '',
+        },
         isActive: true,
         createdAt: new Date(),
       },
@@ -164,6 +177,15 @@ class MockStore {
       studentId: data.studentId || '',
       employeeId: data.employeeId || '',
       phone: data.phone || '',
+      headline: data.headline || '',
+      bio: data.bio || '',
+      location: data.location || 'Nagpur, Maharashtra • S.B. Jain Institute',
+      semester: data.semester || '',
+      graduationYear: data.graduationYear || '',
+      cgpa: data.cgpa || '',
+      skills: Array.isArray(data.skills) ? data.skills : [],
+      interests: Array.isArray(data.interests) ? data.interests : [],
+      socialLinks: data.socialLinks || { linkedin: '', github: '', portfolio: '' },
       isActive: true,
       createdAt: new Date(),
     };
@@ -171,6 +193,38 @@ class MockStore {
     this.users.set(user.email, user);
     this.users.set(user._id, user);
     return user;
+  }
+
+  updateUser(id, updates) {
+    const user = this.findUserById(id);
+    if (!user) return null;
+    const allowed = [
+      'name', 'department', 'studentId', 'phone', 'headline', 'bio',
+      'location', 'semester', 'graduationYear', 'cgpa', 'skills', 'interests', 'socialLinks', 'avatar',
+    ];
+    for (const key of allowed) {
+      if (updates[key] !== undefined) {
+        user[key] = updates[key];
+      }
+    }
+    user.updatedAt = new Date();
+    this.users.set(user.email, user);
+    this.users.set(user._id, user);
+    return user;
+  }
+
+  listUsers(filterFn) {
+    const seen = new Set();
+    const list = [];
+    for (const user of this.users.values()) {
+      if (!seen.has(user._id)) {
+        seen.add(user._id);
+        if (!filterFn || filterFn(user)) {
+          list.push(user);
+        }
+      }
+    }
+    return list;
   }
 
   async verifyPassword(user, enteredPassword) {

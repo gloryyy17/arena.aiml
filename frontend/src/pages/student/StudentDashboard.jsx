@@ -13,23 +13,20 @@ import {
   XCircle,
   Ticket,
   ExternalLink,
+  Award,
 } from 'lucide-react';
 import DashboardLayout from '../../components/DashboardLayout';
 import EventCard from '../../components/EventCard';
 import api, { getErrorMessage } from '../../api/axios';
-
-const navItems = [
-  { label: 'Browse Events', to: '/dashboard' },
-  { label: '🎯 AI Recommendations', to: '/ai-hub/recommendations' },
-  { label: '🎟️ My Registrations', to: '/dashboard/registrations' },
-];
+import { studentNavItems } from '../../utils/studentNav';
 
 const categories = ['All', 'Technical', 'Workshop', 'Cultural', 'Sports', 'Seminar'];
 
 const StudentDashboard = () => {
-  const [activeTab, setActiveTab] = useState('events'); // 'events' | 'registrations'
+  const [activeTab, setActiveTab] = useState('events'); // 'events' | 'registrations' | 'certificates'
   const [events, setEvents] = useState([]);
   const [recommendations, setRecommendations] = useState([]);
+  const [certificates, setCertificates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchTerm, setSearchTerm] = useState('');
@@ -62,12 +59,14 @@ const StudentDashboard = () => {
       api.get('/events'),
       api.get('/ai/recommendations?limit=3').catch(() => ({ data: { recommendations: [] } })),
       api.get('/registrations/my-registrations').catch(() => ({ data: { registrations: [] } })),
+      api.get('/certificates/my-certificates').catch(() => ({ data: { certificates: [] } })),
     ])
-      .then(([eventsRes, recsRes, regRes]) => {
+      .then(([eventsRes, recsRes, regRes, certRes]) => {
         if (isMounted) {
           setEvents(eventsRes.data.events || []);
           setRecommendations(recsRes.data.recommendations || []);
           setRegistrations(regRes.data.registrations || []);
+          setCertificates(certRes.data.certificates || []);
         }
       })
       .catch((err) => {
@@ -126,9 +125,9 @@ const StudentDashboard = () => {
   const confirmedCount = registrations.filter((r) => r.registrationStatus === 'confirmed').length;
 
   return (
-    <DashboardLayout navItems={navItems}>
+    <DashboardLayout navItems={studentNavItems}>
       {/* Top Navigation Tabs */}
-      <div className="flex items-center gap-3 mb-8 border-b border-border-light dark:border-border-dark pb-4">
+      <div className="flex flex-wrap items-center gap-3 mb-8 border-b border-border-light dark:border-border-dark pb-4">
         <button
           onClick={() => setActiveTab('events')}
           className={`px-5 py-2 rounded-full text-xs font-mono font-medium transition-all ${
@@ -159,6 +158,29 @@ const StudentDashboard = () => {
               }`}
             >
               {confirmedCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          onClick={() => setActiveTab('certificates')}
+          className={`px-5 py-2 rounded-full text-xs font-mono font-medium transition-all flex items-center gap-2 ${
+            activeTab === 'certificates'
+              ? 'bg-accent text-white shadow-sm'
+              : 'border border-border-light dark:border-border-dark hover:border-accent/40 opacity-75'
+          }`}
+        >
+          <Award size={14} />
+          <span>Certificates</span>
+          {certificates.length > 0 && (
+            <span
+              className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                activeTab === 'certificates'
+                  ? 'bg-white text-accent'
+                  : 'bg-accent/20 text-accent'
+              }`}
+            >
+              {certificates.length}
             </span>
           )}
         </button>
@@ -248,7 +270,7 @@ const StudentDashboard = () => {
             </div>
           )}
         </>
-      ) : (
+      ) : activeTab === 'registrations' ? (
         /* My Registrations View */
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -394,6 +416,64 @@ const StudentDashboard = () => {
                   </div>
                 );
               })}
+            </div>
+          )}
+        </div>
+      ) : (
+        /* Certificates Tab View */
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h1 className="font-display text-2xl font-semibold">My Certificates</h1>
+              <p className="text-xs opacity-60">View and download your verified S.B. Jain & AURON event certificates.</p>
+            </div>
+            <Link
+              to="/dashboard/certificates"
+              className="px-4 py-2 rounded-full bg-accent text-white text-xs font-mono font-medium hover:opacity-90 transition-opacity self-start sm:self-auto"
+            >
+              Open Full Certificate Studio →
+            </Link>
+          </div>
+
+          {certificates.length === 0 ? (
+            <div className="p-12 text-center rounded-3xl border border-border-light dark:border-border-dark bg-bg-light dark:bg-[#1A1A1E] space-y-3">
+              <Award size={40} className="mx-auto opacity-40 text-accent" />
+              <h3 className="font-display text-lg font-semibold">No Certificates Issued Yet</h3>
+              <p className="text-xs opacity-60 max-w-sm mx-auto">
+                Certificates issued after event attendance appear here. Open the Certificate page to check pending event status.
+              </p>
+              <Link
+                to="/dashboard/certificates"
+                className="inline-block mt-2 px-5 py-2.5 rounded-full bg-accent text-white text-xs font-medium hover:opacity-90 transition-opacity"
+              >
+                Go to Certificates →
+              </Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {certificates.map((cert) => (
+                <div
+                  key={cert._id || cert.verificationId}
+                  className="p-6 rounded-3xl border border-border-light dark:border-border-dark bg-bg-light dark:bg-[#1A1A1E] flex flex-col justify-between gap-4"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className="font-mono text-[11px] uppercase px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold">
+                        {cert.certificateType || 'Participation'}
+                      </span>
+                      <span className="font-mono text-[11px] opacity-60">{cert.verificationId}</span>
+                    </div>
+                    <h3 className="font-display text-lg font-semibold">{cert.eventName || cert.event?.title}</h3>
+                    <p className="text-xs opacity-65 mt-1">Issued to {cert.participantName}</p>
+                  </div>
+                  <Link
+                    to="/dashboard/certificates"
+                    className="px-4 py-2 rounded-full bg-accent text-white text-xs font-mono font-medium text-center hover:opacity-90 transition-opacity"
+                  >
+                    Preview & Download PNG / PDF →
+                  </Link>
+                </div>
+              ))}
             </div>
           )}
         </div>

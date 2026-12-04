@@ -123,23 +123,175 @@ class MockProvider extends BaseProvider {
     }
     // 2. EMAIL STUDIO: Identified by schema.properties.subject or email prompt
     else if (props.subject || props.html_body || lower.includes('email_campaign_prompt') || lower.includes('email studio')) {
+      const extractField = (label, fallback = '') => {
+        const regex = new RegExp(`-\\s*${label}:\\s*(.+)`, 'i');
+        const match = prompt.match(regex);
+        return match ? match[1].trim() : fallback;
+      };
+
+      const escapeHtml = (str) =>
+        String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+
+      const emailTypeRaw = extractField('Email Type', 'invitation').toLowerCase();
+      const eventTitle = extractField('Event Title', 'AI Genesis Hackathon 2026');
+      const eventDate = extractField('Date & Time', 'Upcoming Campus Schedule');
+      const eventVenue = extractField('Venue', 'Campus Tech Arena');
+      const eventCategory = extractField('Category', 'Technical');
+      const eventDesc = extractField(
+        'Event Context',
+        'Experience live workshops, keynotes, hands-on sessions, and official certification.'
+      );
+      const emailPurpose = extractField(
+        'Specific Purpose/Note',
+        'Encourage students across departments to participate and confirm their spot.'
+      );
+      const callToAction = extractField('Call to Action', 'Register Your Spot Now');
+      const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+
+      const typeSubjects = {
+        invitation: `You're Invited: ${eventTitle} • Arena AIML`,
+        announcement: `Just Announced: ${eventTitle} at ${eventVenue}`,
+        reminder: `Reminder: ${eventTitle} is Coming Up Soon!`,
+        confirmation: `Confirmed: Your Spot for ${eventTitle}`,
+        promotional: `Don't Miss Out: ${eventTitle} — Register Today`,
+        thank_you: `Thank You for Joining ${eventTitle}!`,
+        feedback_request: `Share Your Feedback on ${eventTitle}`,
+        cancellation: `Important Schedule Update: ${eventTitle}`,
+      };
+
+      const typeHeadings = {
+        invitation: `You're Invited to ${eventTitle}`,
+        announcement: `Introducing ${eventTitle}`,
+        reminder: `Final Call for ${eventTitle}`,
+        confirmation: `You're Registered for ${eventTitle}`,
+        promotional: `Reserve Your Spot at ${eventTitle}`,
+        thank_you: `Thank You for Attending ${eventTitle}`,
+        feedback_request: `We'd Love Your Feedback on ${eventTitle}`,
+        cancellation: `Schedule Update for ${eventTitle}`,
+      };
+
+      const subject = typeSubjects[emailTypeRaw] || `Event Update: ${eventTitle} • Arena AIML`;
+      const heading = typeHeadings[emailTypeRaw] || eventTitle;
+      const previewText = `${eventCategory} • ${eventDate} at ${eventVenue}. ${callToAction}!`.slice(0, 110);
+
+      const htmlBody = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+</head>
+<body style="margin:0;padding:0;background-color:#FAF9F5;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1A1A1C;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FAF9F5;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;width:100%;background-color:#FFFFFF;border:1px solid #E7E4DC;border-radius:24px;overflow:hidden;box-shadow:0 12px 32px rgba(26,26,28,0.06);">
+          <!-- Top Brand Banner -->
+          <tr>
+            <td style="background:linear-gradient(135deg,#1E2B60 0%,#5B47FB 100%);padding:28px 32px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td>
+                    <p style="margin:0;font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:rgba(255,255,255,0.78);">
+                      AIML ARENA • S.B. JAIN INSTITUTE
+                    </p>
+                    <h1 style="margin:10px 0 0 0;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.2;color:#FFFFFF;font-weight:700;">
+                      ${escapeHtml(heading)}
+                    </h1>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding-top:14px;">
+                    <span style="display:inline-block;background-color:#C4F135;color:#1A1A1C;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;padding:5px 12px;border-radius:999px;">
+                      ${escapeHtml(eventCategory)} • ${escapeHtml(emailTypeRaw.replace('_', ' '))}
+                    </span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Main Body -->
+          <tr>
+            <td style="padding:32px;">
+              <p style="margin:0 0 14px 0;font-size:15px;line-height:1.65;color:#1A1A1C;">
+                Hello,
+              </p>
+              <p style="margin:0 0 22px 0;font-size:15px;line-height:1.65;color:#3F3F46;">
+                ${escapeHtml(eventDesc)}
+              </p>
+
+              <!-- Event Logistics Card -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FAF9F5;border:1px solid #E7E4DC;border-radius:16px;margin-bottom:24px;">
+                <tr>
+                  <td style="padding:18px 20px;">
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td style="padding:4px 0;font-size:12px;font-family:'JetBrains Mono',monospace;color:#71717A;text-transform:uppercase;width:110px;">Date &amp; Time</td>
+                        <td style="padding:4px 0;font-size:14px;font-weight:600;color:#1A1A1C;">${escapeHtml(eventDate)}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:4px 0;font-size:12px;font-family:'JetBrains Mono',monospace;color:#71717A;text-transform:uppercase;">Venue</td>
+                        <td style="padding:4px 0;font-size:14px;font-weight:600;color:#1A1A1C;">${escapeHtml(eventVenue)}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:4px 0;font-size:12px;font-family:'JetBrains Mono',monospace;color:#71717A;text-transform:uppercase;">Category</td>
+                        <td style="padding:4px 0;font-size:14px;font-weight:600;color:#5B47FB;">${escapeHtml(eventCategory)}</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Highlights -->
+              <p style="margin:0 0 10px 0;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#5B47FB;">
+                What to Expect
+              </p>
+              <ul style="margin:0 0 24px 0;padding-left:18px;font-size:14px;line-height:1.75;color:#3F3F46;">
+                <li>${escapeHtml(emailPurpose)}</li>
+                <li>Instant QR admission pass in your Arena Student Dashboard</li>
+                <li>Official QR-verified S.B. Jain &amp; AURON digital certificates for attendees</li>
+              </ul>
+
+              <!-- CTA Button -->
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:8px 0 6px 0;">
+                <tr>
+                  <td align="center" style="background-color:#5B47FB;border-radius:999px;">
+                    <a href="${escapeHtml(clientUrl)}/dashboard" target="_blank" style="display:inline-block;padding:14px 30px;font-size:14px;font-weight:600;color:#FFFFFF;text-decoration:none;font-family:'Inter',sans-serif;">
+                      ${escapeHtml(callToAction)} →
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background-color:#FAF9F5;border-top:1px solid #E7E4DC;padding:20px 32px;text-align:center;">
+              <p style="margin:0 0 4px 0;font-family:'JetBrains Mono',monospace;font-size:11px;color:#52525B;">
+                Arena.AIML • S.B. Jain Institute of Technology, Management &amp; Research
+              </p>
+              <p style="margin:0;font-size:11px;color:#71717A;">
+                Sent via Arena AIML Campus Hub • <a href="${escapeHtml(clientUrl)}" style="color:#5B47FB;text-decoration:none;">Open Event Board</a>
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
       mockResult = {
-        subject: 'Exciting Update: Join Us at Arena AIML Upcoming Event!',
-        preview_text: 'Discover key highlights, schedules, and registration details for the upcoming event.',
-        html_body: `<div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #E7E4DC; border-radius: 12px; background: #FAF9F5;">
-  <h1 style="color: #5B47FB; font-size: 24px; margin-bottom: 12px;">You're Invited to AIML Arena!</h1>
-  <p style="color: #1A1A1C; font-size: 15px; line-height: 1.6;">We are thrilled to welcome you to our upcoming flagship event. Experience live workshops, keynotes, and interactive showcases.</p>
-  <div style="margin: 20px 0; padding: 16px; background: #FFFFFF; border-radius: 8px; border: 1px solid #E7E4DC;">
-    <strong>Highlights:</strong>
-    <ul style="margin: 8px 0; padding-left: 20px;">
-      <li>Industry keynote sessions</li>
-      <li>Hands-on coding challenges</li>
-      <li>Digital certificates for all attendees</li>
-    </ul>
-  </div>
-  <a href="http://localhost:5173/dashboard" style="display: inline-block; background: #5B47FB; color: #FFFFFF; text-decoration: none; padding: 12px 24px; border-radius: 24px; font-weight: 600;">Confirm Registration</a>
-</div>`,
-        plain_text: `You're Invited to AIML Arena!\n\nWe are thrilled to welcome you to our upcoming flagship event. Experience live workshops, keynotes, and interactive showcases.\n\nHighlights:\n- Industry keynote sessions\n- Hands-on coding challenges\n- Digital certificates for all attendees\n\nConfirm your registration at http://localhost:5173/dashboard`,
+        subject,
+        preview_text: previewText,
+        html_body: htmlBody,
+        plain_text: `${heading}\n\n${eventDesc}\n\nDate & Time: ${eventDate}\nVenue: ${eventVenue}\nCategory: ${eventCategory}\n\nHighlights:\n- ${emailPurpose}\n- Instant QR admission pass in your Arena Student Dashboard\n- Official QR-verified S.B. Jain & AURON digital certificates\n\n${callToAction}: ${clientUrl}/dashboard`,
       };
     }
     // 3. FEEDBACK ANALYSIS: Identified by schema.properties.overall_sentiment
