@@ -247,7 +247,7 @@ const sendEmailCampaign = async (req, res, next) => {
       subject,
       html: htmlBody,
       text: plainText,
-      from: process.env.EMAIL_FROM || 'Arena AIML <events@arena.aiml>',
+      from: process.env.EMAIL_FROM || undefined,
     });
 
     // Update campaign status

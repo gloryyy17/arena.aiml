@@ -293,6 +293,14 @@ describe('Production AI Provider, Health Check & SMTP Configuration', () => {
         secure: true,
       });
       expect(JSON.stringify(res.body)).not.toContain('re_test_key_123');
+
+      // Ensure Resend uses onboarding@resend.dev instead of lingering Gmail SMTP_USER when EMAIL_FROM is unset
+      process.env.SMTP_SERVICE = 'gmail';
+      process.env.SMTP_USER = 'old.user@gmail.com';
+      expect(emailService._normalizeFrom()).toBe('Arena AIML <onboarding@resend.dev>');
+
+      process.env.EMAIL_FROM = 'Arena AIML <events@verified-domain.com>';
+      expect(emailService._normalizeFrom()).toBe('Arena AIML <events@verified-domain.com>');
     });
   });
 });

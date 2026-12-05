@@ -294,10 +294,18 @@ class EmailService {
   }
 
   _normalizeFrom(from) {
-    const { user, isGmail } = this._resolveConfig();
+    const { user, isGmail, httpProvider } = this._resolveConfig();
+    if (httpProvider === 'resend') {
+      const resendFrom = (from || process.env.EMAIL_FROM || '').trim();
+      if (resendFrom && !/@gmail\.com/i.test(resendFrom) && !/events@arena\.aiml/i.test(resendFrom)) {
+        return resendFrom;
+      }
+      return 'Arena AIML <onboarding@resend.dev>';
+    }
+
     const raw = from || process.env.EMAIL_FROM || user || 'Arena AIML Events <events@arena.aiml>';
     const emailMatch = raw.match(/[\w.+-]+@[\w.-]+\.\w+/);
-    if (isGmail && user) {
+    if (!httpProvider && isGmail && user) {
       return `"Arena AIML" <${user}>`;
     }
     if (emailMatch && raw.includes('<') && raw.lastIndexOf('<') !== raw.indexOf('<')) {
