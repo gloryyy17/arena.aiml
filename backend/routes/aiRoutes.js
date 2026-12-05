@@ -5,7 +5,7 @@ const { protect, authorize } = require('../middleware/authMiddleware');
 // AI Controllers
 const { generatePoster, getPosterHistory } = require('../controllers/aiPosterController');
 const { generateEventDescription } = require('../controllers/aiEventController');
-const { generateEmail, sendEmailCampaign, getCampaigns } = require('../controllers/aiEmailController');
+const { generateEmail, sendEmailCampaign, getCampaigns, getEmailStatus } = require('../controllers/aiEmailController');
 const { chatWithAI, getChatHistory, getUserConversations } = require('../controllers/aiChatController');
 const { analyzeEventFeedback, getLatestFeedbackAnalysis } = require('../controllers/aiFeedbackController');
 const { getRecommendations } = require('../controllers/aiRecommendationController');
@@ -22,6 +22,7 @@ router.post('/event/description', protect, authorize('faculty', 'admin'), genera
 router.post('/email/generate', protect, authorize('faculty', 'admin'), generateEmail);
 router.post('/email/send', protect, authorize('faculty', 'admin'), sendEmailCampaign);
 router.get('/email/campaigns', protect, authorize('faculty', 'admin'), getCampaigns);
+router.get('/email/status', protect, authorize('faculty', 'admin'), getEmailStatus);
 
 // 4. AI Chatbot
 router.post('/chat', protect, chatWithAI);

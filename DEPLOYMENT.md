@@ -24,10 +24,21 @@ Render can build and host both your **Express Backend** and **React Frontend** i
    - `PORT`: `5000`
    - `JWT_SECRET`: *(any secure random string)*
    - `MONGODB_URI`: *(your MongoDB Atlas connection string)*
-   - `GEMINI_API_KEY`: *(optional, for live AI features)*
-   - `EMAIL_USER` & `EMAIL_PASS`: *(optional, for email delivery)*
+   - `AI_PROVIDER`: `gemini` *(or `openai`)*
+   - `GEMINI_API_KEY`: *(Google AI Studio key — required so `/api/health` uses `gemini` instead of `mock`)*
+   - `GEMINI_MODEL`: `gemini-2.5-flash` *(optional)*
+   - `OPENAI_API_KEY`: *(optional alternative if using `AI_PROVIDER=openai`)*
+   - `SMTP_SERVICE`: `gmail` *(if using Gmail; otherwise leave unset and set `SMTP_HOST`)*
+   - `SMTP_HOST`: *(e.g. `smtp.gmail.com`, `smtp-relay.brevo.com`, or `smtp.sendgrid.net`)*
+   - `SMTP_PORT`: `587` *(or `465` for implicit TLS)*
+   - `SMTP_USER`: *(your SMTP username / email; legacy `EMAIL_USER` is also accepted)*
+   - `SMTP_PASS`: *(your SMTP password or 16-character Gmail App Password; legacy `EMAIL_PASS` is also accepted)*
+   - `EMAIL_FROM`: `Arena AIML <events@arena.aiml>` *(optional sender header)*
 7. Click **Deploy Web Service**!
    Render will install dependencies, build the frontend (`frontend/dist`), and start the Express server which serves both the API and the React web app at your custom `https://arena-aiml.onrender.com` URL.
+8. **Verify Production Configuration**:
+   - Visit `GET /api/health` and confirm `"aiProvider": "gemini"` (with `"ai": { "liveConfigured": true }`) and `"email": { "configured": true }`.
+   - As an authenticated faculty or admin user, call `GET /api/ai/email/status?verify=true` to verify the live SMTP handshake succeeds (`"verified": true`).
 
 ---
 

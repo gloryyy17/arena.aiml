@@ -21,10 +21,10 @@ class AIService {
   /**
    * Resolve the active AI provider based on environment & availability
    */
-  getActiveProvider() {
-    const forcedProvider = process.env.AI_PROVIDER?.toLowerCase();
+  getActiveProvider(options = {}) {
+    const forcedProvider = process.env.AI_PROVIDER?.trim().toLowerCase();
 
-    if (forcedProvider === 'mock' || process.env.NODE_ENV === 'test') {
+    if (forcedProvider === 'mock' || (process.env.NODE_ENV === 'test' && !options.ignoreTestEnv)) {
       return this.mockProvider;
     }
 
@@ -47,6 +47,32 @@ class AIService {
 
     // Fallback gracefully to Mock Provider so application never crashes
     return this.mockProvider;
+  }
+
+  /**
+   * Report resolved provider and configuration status without exposing secrets
+   */
+  getStatus() {
+    const activeProvider = this.getActiveProvider();
+    const configuredProvider = (process.env.AI_PROVIDER || '').trim().toLowerCase() || null;
+    const geminiConfigured = this.geminiProvider.isAvailable();
+    const openaiConfigured = this.openAIProvider.isAvailable();
+    const isMockFallback =
+      activeProvider.providerName === 'mock' &&
+      configuredProvider !== 'mock' &&
+      process.env.NODE_ENV !== 'test';
+
+    return {
+      provider: activeProvider.providerName,
+      configuredProvider,
+      liveConfigured: activeProvider.providerName !== 'mock',
+      isMockFallback,
+      availableProviders: {
+        gemini: geminiConfigured,
+        openai: openaiConfigured,
+        mock: true,
+      },
+    };
   }
 
   /**

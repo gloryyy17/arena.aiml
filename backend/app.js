@@ -3,6 +3,9 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const errorHandler = require('./middleware/errorHandler');
+const aiService = require('./services/ai/AIService');
+const emailService = require('./services/email/EmailService');
+const { isDbConnected } = require('./config/db');
 
 // Route imports
 const authRoutes = require('./routes/authRoutes');
@@ -48,11 +51,18 @@ app.use('/uploads', express.static('uploads'));
 
 // Health check route
 app.get('/api/health', (req, res) => {
+  const aiStatus = aiService.getStatus();
+  const emailStatus = emailService.getStatus();
+
   res.status(200).json({
     success: true,
     message: 'Arena.AIML API is operational',
     timestamp: new Date().toISOString(),
-    aiProvider: process.env.AI_PROVIDER || (process.env.GEMINI_API_KEY ? 'gemini' : 'mock'),
+    environment: process.env.NODE_ENV || 'development',
+    aiProvider: aiStatus.provider,
+    ai: aiStatus,
+    email: emailStatus,
+    database: isDbConnected() ? 'connected' : 'fallback',
   });
 });
 

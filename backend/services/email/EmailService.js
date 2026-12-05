@@ -1,5 +1,6 @@
 const nodemailer = require('nodemailer');
 const dotenv = require('dotenv');
+const fs = require('fs');
 const path = require('path');
 
 /**
@@ -18,45 +19,86 @@ class EmailService {
   _reloadEnv() {
     if (process.env.NODE_ENV === 'test') return;
     const envPath = path.resolve(__dirname, '../../.env');
-    dotenv.config({ path: envPath, override: true, quiet: true });
+    if (fs.existsSync(envPath)) {
+      dotenv.config({ path: envPath, override: true, quiet: true });
+    }
+  }
+
+  _resolveConfig() {
+    const user = (process.env.SMTP_USER || process.env.EMAIL_USER || '').trim();
+    const rawPass = process.env.SMTP_PASS || process.env.EMAIL_PASS || '';
+    let service = (process.env.SMTP_SERVICE || process.env.EMAIL_SERVICE || '').trim().toLowerCase();
+    const explicitHost = (process.env.SMTP_HOST || process.env.EMAIL_HOST || '').trim();
+    const port = Number(process.env.SMTP_PORT || process.env.EMAIL_PORT) || 587;
+    const secureEnv = process.env.SMTP_SECURE;
+    const secure = secureEnv !== undefined ? secureEnv === 'true' : port === 465;
+
+    if (!service && !explicitHost && /@(gmail|googlemail)\.com$/i.test(user)) {
+      service = 'gmail';
+    }
+
+    const isGmail = service === 'gmail' || explicitHost.toLowerCase().includes('gmail');
+    const pass = isGmail ? rawPass.replace(/\s+/g, '') : rawPass;
+
+    return {
+      service,
+      explicitHost,
+      host: explicitHost || (isGmail ? 'smtp.gmail.com' : ''),
+      port,
+      secure,
+      user,
+      rawPass,
+      pass,
+      isGmail,
+    };
   }
 
   _initTransporter() {
-    const service = process.env.SMTP_SERVICE;
-    const host = process.env.SMTP_HOST;
-    const port = Number(process.env.SMTP_PORT) || 587;
-    const user = process.env.SMTP_USER;
-    const rawPass = process.env.SMTP_PASS || '';
-    const pass = (service === 'gmail' || (host && host.includes('gmail')))
-      ? rawPass.replace(/\s+/g, '')
-      : rawPass;
+    const { service, explicitHost, port, secure, user, pass, isGmail } = this._resolveConfig();
 
-    const signature = `${service}|${host}|${port}|${user}|${pass}`;
-    if (signature === this._activeConfigSignature && this.transporter) {
+    const signature = `${service}|${explicitHost}|${port}|${secure}|${user}|${pass}`;
+    if (signature === this._activeConfigSignature && (this.transporter || !(user && pass))) {
       return;
     }
     this._activeConfigSignature = signature;
 
     if (user && pass) {
-      if (service === 'gmail' || (host && host.includes('gmail'))) {
+      if (isGmail) {
         this.transporter = nodemailer.createTransport({
           service: 'gmail',
           auth: { user, pass },
         });
         console.log(`[EmailService] Configured Gmail transporter for ${user}`);
-      } else if (host) {
+      } else if (explicitHost) {
         this.transporter = nodemailer.createTransport({
-          host,
+          host: explicitHost,
           port,
-          secure: port === 465,
+          secure,
           auth: { user, pass },
         });
-        console.log(`[EmailService] Configured SMTP transporter with ${host}:${port}`);
+        console.log(`[EmailService] Configured SMTP transporter with ${explicitHost}:${port}`);
+      } else {
+        this.transporter = null;
+        console.warn('[EmailService] SMTP user/pass provided without SMTP_HOST or SMTP_SERVICE. Falling back to test SMTP transporter.');
       }
     } else {
       this.transporter = null;
-      console.log('[EmailService] SMTP credentials not set in .env. Will use live test SMTP transporter on dispatch.');
+      console.log('[EmailService] SMTP credentials not configured (SMTP_USER/SMTP_PASS or EMAIL_USER/EMAIL_PASS). Will use live test SMTP transporter on dispatch.');
     }
+  }
+
+  getStatus() {
+    this._reloadEnv();
+    this._initTransporter();
+    const cfg = this._resolveConfig();
+    const configured = Boolean(this.transporter);
+    return {
+      configured,
+      mode: configured ? (cfg.isGmail ? 'gmail-smtp' : 'smtp') : 'ethereal-fallback',
+      host: cfg.host || null,
+      port: cfg.port,
+      secure: cfg.secure,
+    };
   }
 
   async _createEtherealTransporter() {
@@ -95,18 +137,18 @@ class EmailService {
     this._reloadEnv();
     this._initTransporter();
 
-    const user = process.env.SMTP_USER || '';
-    const host = process.env.SMTP_HOST || (process.env.SMTP_SERVICE === 'gmail' ? 'smtp.gmail.com' : '');
-    const rawPass = process.env.SMTP_PASS || '';
-    const isGmail = process.env.SMTP_SERVICE === 'gmail' || host.includes('gmail');
+    const { user, host, rawPass, isGmail } = this._resolveConfig();
 
     if (!this.transporter) {
+      const missingReason = user && rawPass && !host
+        ? 'SMTP_HOST or SMTP_SERVICE is required when using non-Gmail SMTP credentials.'
+        : 'SMTP credentials are not configured (set SMTP_USER/SMTP_PASS or EMAIL_USER/EMAIL_PASS in environment variables or backend/.env).';
       return {
         configured: false,
         verified: false,
         user,
         host,
-        error: 'SMTP credentials are not configured in backend/.env.',
+        error: missingReason,
       };
     }
 
@@ -124,7 +166,7 @@ class EmailService {
       const looksLikeAppPassword = /^[a-zA-Z]{16}$/.test(cleanPass);
       const hint =
         isGmail && !looksLikeAppPassword
-          ? 'Google blocks regular Gmail passwords on SMTP. Generate a 16-character App Password at https://myaccount.google.com/apppasswords (requires 2-Step Verification) and set it as SMTP_PASS in backend/.env.'
+          ? 'Google blocks regular Gmail passwords on SMTP. Generate a 16-character App Password at https://myaccount.google.com/apppasswords (requires 2-Step Verification) and set it as SMTP_PASS.'
           : err.message;
 
       return {
@@ -139,10 +181,11 @@ class EmailService {
   }
 
   _normalizeFrom(from) {
-    const raw = from || process.env.EMAIL_FROM || process.env.SMTP_USER || 'Arena AIML Events <events@arena.aiml>';
+    const { user, isGmail } = this._resolveConfig();
+    const raw = from || process.env.EMAIL_FROM || user || 'Arena AIML Events <events@arena.aiml>';
     const emailMatch = raw.match(/[\w.+-]+@[\w.-]+\.\w+/);
-    if ((process.env.SMTP_SERVICE === 'gmail' || (process.env.SMTP_HOST || '').includes('gmail')) && process.env.SMTP_USER) {
-      return `"Arena AIML" <${process.env.SMTP_USER}>`;
+    if (isGmail && user) {
+      return `"Arena AIML" <${user}>`;
     }
     if (emailMatch && raw.includes('<') && raw.lastIndexOf('<') !== raw.indexOf('<')) {
       return `"Arena AIML" <${emailMatch[0]}>`;
@@ -234,13 +277,14 @@ class EmailService {
             }
           }
 
+          const { user, isGmail } = this._resolveConfig();
           const isGmailAuth =
-            (process.env.SMTP_SERVICE === 'gmail' || (process.env.SMTP_HOST || '').includes('gmail')) &&
+            isGmail &&
             /535|Username and Password not accepted|BadCredentials/i.test(err.message);
 
           if (isGmailAuth) {
             const authErr = new Error(
-              `Gmail rejected SMTP_PASS for ${process.env.SMTP_USER} (535 BadCredentials). Google requires a 16-character App Password from https://myaccount.google.com/apppasswords in backend/.env for real inbox delivery.`
+              `Gmail rejected SMTP_PASS for ${user} (535 BadCredentials). Google requires a 16-character App Password from https://myaccount.google.com/apppasswords for real inbox delivery.`
             );
             authErr.statusCode = 400;
             throw authErr;

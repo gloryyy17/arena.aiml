@@ -8,24 +8,34 @@ class GeminiProvider extends BaseProvider {
   constructor(config = {}) {
     super(config);
     this.providerName = 'gemini';
-    this.apiKey = config.apiKey || process.env.GEMINI_API_KEY || '';
-    this.textModel = config.textModel || process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    this.configApiKey = config.apiKey || '';
+    this.configTextModel = config.textModel || '';
     this.apiEndpoint = 'https://generativelanguage.googleapis.com/v1beta/models';
   }
 
+  getApiKey() {
+    return (this.configApiKey || process.env.GEMINI_API_KEY || '').trim();
+  }
+
+  getTextModel() {
+    return (this.configTextModel || process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+  }
+
   isAvailable() {
-    return Boolean(this.apiKey && this.apiKey.trim().length > 0);
+    return Boolean(this.getApiKey());
   }
 
   /**
    * Generate raw text response
    */
   async generateText({ prompt, systemInstruction, temperature = 0.7, maxTokens = 2048 }) {
-    if (!this.isAvailable()) {
+    const apiKey = this.getApiKey();
+    const textModel = this.getTextModel();
+    if (!apiKey) {
       throw new Error('GEMINI_API_KEY is not configured.');
     }
 
-    const url = `${this.apiEndpoint}/${this.textModel}:generateContent?key=${this.apiKey}`;
+    const url = `${this.apiEndpoint}/${textModel}:generateContent?key=${apiKey}`;
 
     const body = {
       contents: [
@@ -68,7 +78,7 @@ class GeminiProvider extends BaseProvider {
         completionTokens: data.usageMetadata?.candidatesTokenCount || 0,
         totalTokens: data.usageMetadata?.totalTokenCount || 0,
       },
-      model: this.textModel,
+      model: textModel,
       provider: this.providerName,
     };
   }
@@ -77,11 +87,13 @@ class GeminiProvider extends BaseProvider {
    * Generate structured JSON
    */
   async generateStructuredJSON({ prompt, systemInstruction, schema, temperature = 0.2 }) {
-    if (!this.isAvailable()) {
+    const apiKey = this.getApiKey();
+    const textModel = this.getTextModel();
+    if (!apiKey) {
       throw new Error('GEMINI_API_KEY is not configured.');
     }
 
-    const url = `${this.apiEndpoint}/${this.textModel}:generateContent?key=${this.apiKey}`;
+    const url = `${this.apiEndpoint}/${textModel}:generateContent?key=${apiKey}`;
 
     const body = {
       contents: [
@@ -139,7 +151,7 @@ class GeminiProvider extends BaseProvider {
         completionTokens: data.usageMetadata?.candidatesTokenCount || 0,
         totalTokens: data.usageMetadata?.totalTokenCount || 0,
       },
-      model: this.textModel,
+      model: textModel,
       provider: this.providerName,
     };
   }

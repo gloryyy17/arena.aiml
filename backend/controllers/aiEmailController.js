@@ -319,8 +319,35 @@ const getCampaigns = async (req, res, next) => {
   }
 };
 
+// @desc    Get SMTP configuration status and optionally verify live SMTP connection
+// @route   GET /api/ai/email/status
+// @access  Private (Faculty, Admin)
+const getEmailStatus = async (req, res, next) => {
+  try {
+    const shouldVerify = req.query.verify === 'true';
+    const status = emailService.getStatus();
+
+    if (!shouldVerify) {
+      return res.status(200).json({
+        success: true,
+        email: status,
+      });
+    }
+
+    const verification = await emailService.verifySmtp();
+    res.status(200).json({
+      success: true,
+      email: status,
+      verification,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   generateEmail,
   sendEmailCampaign,
   getCampaigns,
+  getEmailStatus,
 };

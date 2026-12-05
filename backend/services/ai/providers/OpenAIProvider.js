@@ -7,17 +7,32 @@ class OpenAIProvider extends BaseProvider {
   constructor(config = {}) {
     super(config);
     this.providerName = 'openai';
-    this.apiKey = config.apiKey || process.env.OPENAI_API_KEY || '';
-    this.textModel = config.textModel || process.env.OPENAI_MODEL || 'gpt-4o-mini';
-    this.apiBaseUrl = config.apiBaseUrl || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
+    this.configApiKey = config.apiKey || '';
+    this.configTextModel = config.textModel || '';
+    this.configApiBaseUrl = config.apiBaseUrl || '';
+  }
+
+  getApiKey() {
+    return (this.configApiKey || process.env.OPENAI_API_KEY || '').trim();
+  }
+
+  getTextModel() {
+    return (this.configTextModel || process.env.OPENAI_MODEL || 'gpt-4o-mini').trim();
+  }
+
+  getApiBaseUrl() {
+    return (this.configApiBaseUrl || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').trim();
   }
 
   isAvailable() {
-    return Boolean(this.apiKey && this.apiKey.trim().length > 0);
+    return Boolean(this.getApiKey());
   }
 
   async generateText({ prompt, systemInstruction, temperature = 0.7, maxTokens = 2048 }) {
-    if (!this.isAvailable()) {
+    const apiKey = this.getApiKey();
+    const textModel = this.getTextModel();
+    const apiBaseUrl = this.getApiBaseUrl();
+    if (!apiKey) {
       throw new Error('OPENAI_API_KEY is not configured.');
     }
 
@@ -27,14 +42,14 @@ class OpenAIProvider extends BaseProvider {
     }
     messages.push({ role: 'user', content: prompt });
 
-    const response = await fetch(`${this.apiBaseUrl}/chat/completions`, {
+    const response = await fetch(`${apiBaseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.apiKey}`,
+        Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: this.textModel,
+        model: textModel,
         messages,
         temperature,
         max_tokens: maxTokens,
@@ -56,13 +71,16 @@ class OpenAIProvider extends BaseProvider {
         completionTokens: data.usage?.completion_tokens || 0,
         totalTokens: data.usage?.total_tokens || 0,
       },
-      model: this.textModel,
+      model: textModel,
       provider: this.providerName,
     };
   }
 
   async generateStructuredJSON({ prompt, systemInstruction, schema, temperature = 0.2 }) {
-    if (!this.isAvailable()) {
+    const apiKey = this.getApiKey();
+    const textModel = this.getTextModel();
+    const apiBaseUrl = this.getApiBaseUrl();
+    if (!apiKey) {
       throw new Error('OPENAI_API_KEY is not configured.');
     }
 
@@ -73,17 +91,17 @@ class OpenAIProvider extends BaseProvider {
     messages.push({ role: 'user', content: prompt });
 
     const body = {
-      model: this.textModel,
+      model: textModel,
       messages,
       temperature,
       response_format: { type: 'json_object' },
     };
 
-    const response = await fetch(`${this.apiBaseUrl}/chat/completions`, {
+    const response = await fetch(`${apiBaseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.apiKey}`,
+        Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify(body),
     });
@@ -112,21 +130,23 @@ class OpenAIProvider extends BaseProvider {
         completionTokens: data.usage?.completion_tokens || 0,
         totalTokens: data.usage?.total_tokens || 0,
       },
-      model: this.textModel,
+      model: textModel,
       provider: this.providerName,
     };
   }
 
   async generateImage({ prompt, size = '1024x1024', style = 'modern' }) {
-    if (!this.isAvailable()) {
+    const apiKey = this.getApiKey();
+    const apiBaseUrl = this.getApiBaseUrl();
+    if (!apiKey) {
       throw new Error('OPENAI_API_KEY is not configured for image generation.');
     }
 
-    const response = await fetch(`${this.apiBaseUrl}/images/generations`, {
+    const response = await fetch(`${apiBaseUrl}/images/generations`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.apiKey}`,
+        Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
         model: 'dall-e-3',
