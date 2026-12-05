@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Send, Sparkles, Bot, User as UserIcon, Loader2 } from 'lucide-react';
-import api from '../api/axios';
+import api, { getErrorMessage } from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 
 const ChatWidget = () => {
@@ -26,6 +26,21 @@ const ChatWidget = () => {
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
+
+  useEffect(() => {
+    if (user?.name) {
+      setMessages((prev) =>
+        prev.map((m, i) =>
+          i === 0 && m.role === 'assistant' && m.content.startsWith('Hello there!')
+            ? {
+                ...m,
+                content: `Hello ${user.name}! 👋 I am your Arena AI Assistant. Ask me anything about upcoming events, registrations, venues, or schedules!`,
+              }
+            : m
+        )
+      );
+    }
+  }, [user?.name]);
 
   useEffect(() => {
     if (isOpen) {
@@ -60,12 +75,16 @@ const ChatWidget = () => {
       };
 
       setMessages((prev) => [...prev, botMessage]);
-    } catch {
+    } catch (err) {
+      console.warn('Arena Concierge request failed:', err?.response?.data || err?.message);
       setMessages((prev) => [
         ...prev,
         {
           role: 'assistant',
-          content: 'Sorry, I encountered an issue retrieving event details. Please try again.',
+          content: getErrorMessage(
+            err,
+            'Sorry, I encountered an issue retrieving event details. Please try again.'
+          ),
           suggestedQueries: ['What events are available?'],
         },
       ]);

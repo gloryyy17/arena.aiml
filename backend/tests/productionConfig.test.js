@@ -227,4 +227,53 @@ describe('Production AI Provider, Health Check & SMTP Configuration', () => {
       });
     });
   });
+
+  describe('Live AI provider resilience & graceful fallback', () => {
+    test('AIService falls back to MockProvider when live Gemini provider throws', async () => {
+      process.env.NODE_ENV = 'production';
+      process.env.AI_PROVIDER = 'gemini';
+      process.env.GEMINI_API_KEY = 'fake-live-key';
+
+      jest.spyOn(aiService.geminiProvider, 'generateStructuredJSON').mockRejectedValue(
+        new Error('Gemini API Error (429): Quota exceeded')
+      );
+
+      const res = await aiService.executeStructuredPrompt(
+        'CHATBOT_PROMPT',
+        { userQuery: 'How do I register for an event?', userName: 'Test', userRole: 'student' },
+        { useCache: false }
+      );
+
+      expect(res.data.answer).toBeDefined();
+      expect(res.metadata.provider).toBe('mock');
+      expect(res.metadata.fallbackFrom).toBe('gemini');
+    });
+
+    test('GeminiProvider retries without responseSchema when Gemini rejects schema with HTTP 400', async () => {
+      process.env.GEMINI_API_KEY = 'fake-live-key';
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 400,
+          text: async () => 'Invalid responseSchema',
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [{ content: { parts: [{ text: '{"answer":"Hello!"}' }] } }],
+            usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, totalTokenCount: 15 },
+          }),
+        });
+
+      const result = await aiService.geminiProvider.generateStructuredJSON({
+        prompt: 'Hi',
+        schema: { type: 'object', properties: { answer: { type: 'string' } } },
+      });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(result.data).toEqual({ answer: 'Hello!' });
+    });
+  });
 });

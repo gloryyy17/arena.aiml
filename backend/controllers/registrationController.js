@@ -35,46 +35,53 @@ const registerForEvent = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Registration deadline has passed' });
     }
 
-    // Reactivate a previously cancelled registration instead of blocking re-registration
-    const existing = await Registration.findOne({ student: studentId, event: eventId });
-    if (existing) {
-      if (existing.registrationStatus === 'cancelled') {
-        existing.registrationStatus = 'confirmed';
-        existing.paymentStatus = event.fee > 0 ? 'pending' : 'not_required';
-        await existing.save();
-        return res.status(200).json({
-          success: true,
-          message: 'Registration reactivated',
-          registration: existing,
-          requiresPayment: event.fee > 0,
-        });
+    // Reactivate a previously cancelled registration or resume pending paid registration
+    let registration = await Registration.findOne({ student: studentId, event: eventId });
+    if (registration) {
+      if (registration.registrationStatus === 'cancelled') {
+        registration.registrationStatus = 'confirmed';
+        registration.paymentStatus = event.fee > 0 ? 'pending' : 'not_required';
+        await registration.save();
+        if (!event.fee || event.fee === 0) {
+          return res.status(200).json({
+            success: true,
+            message: 'Registration reactivated',
+            registration,
+            requiresPayment: false,
+          });
+        }
+      } else if (event.fee > 0 && registration.paymentStatus === 'pending') {
+        // Allow retrying order creation for an unpaid registration
+      } else {
+        return res.status(400).json({ success: false, message: 'You are already registered for this event' });
       }
-      return res.status(400).json({ success: false, message: 'You are already registered for this event' });
     }
 
-    const currentCount = await Registration.countDocuments({ event: eventId, registrationStatus: 'confirmed' });
-    if (currentCount >= event.maxParticipants) {
-      return res.status(400).json({ success: false, message: 'Event is at full capacity' });
-    }
+    if (!registration) {
+      const currentCount = await Registration.countDocuments({ event: eventId, registrationStatus: 'confirmed' });
+      if (currentCount >= event.maxParticipants) {
+        return res.status(400).json({ success: false, message: 'Event is at full capacity' });
+      }
 
-    // Free event — no payment step needed
-    if (!event.fee || event.fee === 0) {
-      const registration = await Registration.create({
+      // Free event — no payment step needed
+      if (!event.fee || event.fee === 0) {
+        registration = await Registration.create({
+          student: studentId,
+          event: eventId,
+          registrationStatus: 'confirmed',
+          paymentStatus: 'not_required',
+        });
+        return res.status(201).json({ success: true, registration, requiresPayment: false });
+      }
+
+      // Paid event — create registration + payment order
+      registration = await Registration.create({
         student: studentId,
         event: eventId,
         registrationStatus: 'confirmed',
-        paymentStatus: 'not_required',
+        paymentStatus: 'pending',
       });
-      return res.status(201).json({ success: true, registration, requiresPayment: false });
     }
-
-    // Paid event — create registration + payment order
-    const registration = await Registration.create({
-      student: studentId,
-      event: eventId,
-      registrationStatus: 'confirmed',
-      paymentStatus: 'pending',
-    });
 
     const receiptId = `rcpt_${String(studentId).slice(-6)}_${Date.now()}`.slice(0, 40);
     const order = await paymentService.createOrder({
@@ -104,8 +111,10 @@ const registerForEvent = async (req, res, next) => {
       success: true,
       registration,
       requiresPayment: true,
+      isMock: Boolean(order.isMock),
       order: {
         id: order.orderId || order.id,
+        orderId: order.orderId || order.id,
         amount: order.amount,
         currency: order.currency || 'INR',
         keyId: paymentService.getPublicKey(),

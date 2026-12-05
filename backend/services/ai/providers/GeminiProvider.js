@@ -14,7 +14,25 @@ class GeminiProvider extends BaseProvider {
   }
 
   getApiKey() {
-    return (this.configApiKey || process.env.GEMINI_API_KEY || '').trim();
+    return (this.configApiKey || process.env.GEMINI_API_KEY || '')
+      .trim()
+      .replace(/^["']|["']$/g, '')
+      .trim();
+  }
+
+  async _postGenerateContent(url, body) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+      return await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   getTextModel() {
@@ -56,11 +74,7 @@ class GeminiProvider extends BaseProvider {
       };
     }
 
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    const response = await this._postGenerateContent(url, body);
 
     if (!response.ok) {
       const errText = await response.text();
@@ -114,15 +128,21 @@ class GeminiProvider extends BaseProvider {
       };
     }
 
-    if (schema) {
-      body.generationConfig.responseSchema = schema;
-    }
+    const callGemini = async (includeSchema) => {
+      const requestBody = {
+        ...body,
+        generationConfig: { ...body.generationConfig },
+      };
+      if (includeSchema && schema) {
+        requestBody.generationConfig.responseSchema = schema;
+      }
+      return await this._postGenerateContent(url, requestBody);
+    };
 
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    let response = await callGemini(true);
+    if (!response.ok && response.status === 400 && schema) {
+      response = await callGemini(false);
+    }
 
     if (!response.ok) {
       const errText = await response.text();

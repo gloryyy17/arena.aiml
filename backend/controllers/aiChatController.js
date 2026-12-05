@@ -29,14 +29,22 @@ const chatWithAI = async (req, res, next) => {
       upcomingEvents = mockStore.getEvents();
     } else {
       if (conversationId) {
-        conversation = await AIConversation.findOne({ _id: conversationId, user: userId });
+        try {
+          conversation = await AIConversation.findOne({ _id: conversationId, user: userId });
+        } catch {
+          conversation = null;
+        }
       }
       if (!conversation) {
-        conversation = await AIConversation.create({
-          user: userId,
-          title: message.slice(0, 35) + '...',
-          messages: [],
-        });
+        try {
+          conversation = await AIConversation.create({
+            user: userId,
+            title: message.slice(0, 35) + '...',
+            messages: [],
+          });
+        } catch {
+          conversation = { _id: `chat-${Date.now()}`, messages: [] };
+        }
       }
 
       upcomingEvents = await Event.find({
@@ -52,7 +60,7 @@ const chatWithAI = async (req, res, next) => {
     const contextEventsText = upcomingEvents
       .map(
         (e) =>
-          `• Event [ID: ${e._id}]: "${e.title}" | Category: ${e.category} | Dept: ${e.department || 'All'} | Venue: ${e.venue} | Date: ${new Date(e.startDate).toDateString()} | Fee: ${e.fee === 0 ? 'Free' : `₹${e.fee}`} | Tags: ${(e.tags || []).join(', ')} | Description: ${e.description.slice(0, 150)}...`
+          `• Event [ID: ${e._id}]: "${e.title}" | Category: ${e.category} | Dept: ${e.department || 'All'} | Venue: ${e.venue || 'TBA'} | Date: ${e.startDate ? new Date(e.startDate).toDateString() : 'TBA'} | Fee: ${e.fee === 0 ? 'Free' : `₹${e.fee}`} | Tags: ${(e.tags || []).join(', ')} | Description: ${(e.description || '').slice(0, 150)}...`
       )
       .join('\n');
 
@@ -68,30 +76,25 @@ PLATFORM INFORMATION & REGISTRATION RULES:
 - Theme switching (Dark/Light mode) is available at the top right toggle.`;
 
     // Format previous 6 conversation messages for context
-    const recentHistory = conversation.messages
+    const recentHistory = (conversation.messages || [])
       .slice(-6)
       .map((m) => `${m.role.toUpperCase()}: ${m.content}`)
       .join('\n');
 
-    // 3. Interpolate prompt with PromptRegistry
-    const interpolated = aiService.getPromptRegistry().interpolate('CHATBOT_PROMPT', {
-      userQuery: message,
-      retrievedContext: platformContext,
-      conversationHistory: recentHistory,
-      userName: req.user.name,
-      userRole: req.user.role,
-    });
+    // 3 & 4. Generate structured response via AIService (with retry + graceful fallback)
+    const generation = await aiService.executeStructuredPrompt(
+      'CHATBOT_PROMPT',
+      {
+        userQuery: message,
+        retrievedContext: platformContext,
+        conversationHistory: recentHistory,
+        userName: req.user.name,
+        userRole: req.user.role,
+      },
+      { useCache: false, temperature: 0.3 }
+    );
 
-    // 4. Generate structured response
-    const provider = aiService.getActiveProvider();
-    const result = await provider.generateStructuredJSON({
-      prompt: interpolated.prompt,
-      systemInstruction: interpolated.systemInstruction,
-      schema: interpolated.schema,
-      temperature: 0.3,
-    });
-
-    const parsedData = result.data || {};
+    const parsedData = generation.data || {};
     let answerText = parsedData.answer;
     if (!answerText || typeof answerText !== 'string' || answerText.trim().startsWith('{')) {
       if (parsedData.summary) {
@@ -109,34 +112,44 @@ PLATFORM INFORMATION & REGISTRATION RULES:
         ];
 
     // Identify which events were referenced
-    const referencedEventIds = (parsedData.referencedEventIds || [])
-      .filter((id) => upcomingEvents.some((e) => e._id.toString() === id.toString()));
+    const rawReferencedIds = Array.isArray(parsedData.referencedEventIds) ? parsedData.referencedEventIds : [];
+    const referencedEventIds = rawReferencedIds.filter((id) =>
+      id && upcomingEvents.some((e) => e?._id && String(e._id) === String(id))
+    );
 
     // 5. Append messages to conversation
-    if (!isDbConnected()) {
-      mockStore.addMessageToConversation(conversation._id, { role: 'user', content: message });
-      mockStore.addMessageToConversation(conversation._id, {
-        role: 'assistant',
-        content: answerText,
-        suggestedQueries,
-        referencedEventIds,
-      });
+    if (!isDbConnected() || typeof conversation.save !== 'function') {
+      if (isDbConnected()) {
+        // DB connected but fallback in-memory conversation object was used
+      } else {
+        mockStore.addMessageToConversation(conversation._id, { role: 'user', content: message });
+        mockStore.addMessageToConversation(conversation._id, {
+          role: 'assistant',
+          content: answerText,
+          suggestedQueries,
+          referencedEventIds,
+        });
+      }
     } else {
-      conversation.messages.push({
-        role: 'user',
-        content: message,
-        timestamp: new Date(),
-      });
+      try {
+        conversation.messages.push({
+          role: 'user',
+          content: message,
+          timestamp: new Date(),
+        });
 
-      conversation.messages.push({
-        role: 'assistant',
-        content: answerText,
-        suggestedQueries,
-        referencedEventIds,
-        timestamp: new Date(),
-      });
+        conversation.messages.push({
+          role: 'assistant',
+          content: answerText,
+          suggestedQueries,
+          referencedEventIds,
+          timestamp: new Date(),
+        });
 
-      await conversation.save();
+        await conversation.save();
+      } catch (saveErr) {
+        console.warn('[AIChat] Failed to persist conversation history:', saveErr.message);
+      }
     }
 
     const referencedEvents = upcomingEvents.filter((e) => referencedEventIds.includes(e._id.toString()));

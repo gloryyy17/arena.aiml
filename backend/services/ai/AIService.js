@@ -144,14 +144,33 @@ class AIService {
 
     const provider = this.getActiveProvider();
 
-    const result = await this._withRetry(async () => {
-      return await provider.generateStructuredJSON({
+    let result;
+    let activeProviderName = provider.providerName;
+    let fallbackFrom = null;
+
+    try {
+      result = await this._withRetry(async () => {
+        return await provider.generateStructuredJSON({
+          prompt: interpolated.prompt,
+          systemInstruction: interpolated.systemInstruction,
+          schema: interpolated.schema,
+          temperature: options.temperature || 0.2,
+        });
+      });
+    } catch (err) {
+      if (provider.providerName === 'mock') {
+        throw err;
+      }
+      console.warn(`[AIService] Live provider (${provider.providerName}) failed for ${promptName}: ${err.message}. Falling back to MockProvider.`);
+      fallbackFrom = provider.providerName;
+      activeProviderName = this.mockProvider.providerName;
+      result = await this.mockProvider.generateStructuredJSON({
         prompt: interpolated.prompt,
         systemInstruction: interpolated.systemInstruction,
         schema: interpolated.schema,
         temperature: options.temperature || 0.2,
       });
-    });
+    }
 
     // Validate structured output if template defined a validator
     if (interpolated.validateOutput && !interpolated.validateOutput(result.data)) {
@@ -161,7 +180,8 @@ class AIService {
     const output = {
       data: result.data,
       metadata: {
-        provider: provider.providerName,
+        provider: activeProviderName,
+        fallbackFrom,
         model: result.model || 'unknown',
         promptName: interpolated.name,
         promptVersion: interpolated.version,
@@ -179,9 +199,17 @@ class AIService {
    */
   async generateText({ prompt, systemInstruction, temperature = 0.7, maxTokens = 2048 }) {
     const provider = this.getActiveProvider();
-    return await this._withRetry(async () => {
-      return await provider.generateText({ prompt, systemInstruction, temperature, maxTokens });
-    });
+    try {
+      return await this._withRetry(async () => {
+        return await provider.generateText({ prompt, systemInstruction, temperature, maxTokens });
+      });
+    } catch (err) {
+      if (provider.providerName === 'mock') {
+        throw err;
+      }
+      console.warn(`[AIService] Live provider (${provider.providerName}) failed for generateText: ${err.message}. Falling back to MockProvider.`);
+      return await this.mockProvider.generateText({ prompt, systemInstruction, temperature, maxTokens });
+    }
   }
 
   /**

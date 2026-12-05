@@ -104,7 +104,7 @@ const createPaymentOrder = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'You are already registered and paid for this event.' });
     }
 
-    // Create pending registration if none exists
+    // Create pending registration if none exists, or reactivate if previously cancelled
     if (!registration) {
       registration = await Registration.create({
         student: studentId,
@@ -112,6 +112,10 @@ const createPaymentOrder = async (req, res, next) => {
         registrationStatus: 'confirmed',
         paymentStatus: 'pending',
       });
+    } else if (registration.registrationStatus === 'cancelled') {
+      registration.registrationStatus = 'confirmed';
+      registration.paymentStatus = 'pending';
+      await registration.save();
     }
 
     const receiptId = `rcpt_${String(studentId).slice(-6)}_${Date.now()}`.slice(0, 40);
