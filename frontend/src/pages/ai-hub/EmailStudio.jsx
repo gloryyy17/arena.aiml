@@ -16,7 +16,7 @@ import {
   Sliders,
 } from 'lucide-react';
 import DashboardLayout from '../../components/DashboardLayout';
-import api from '../../api/axios';
+import api, { getErrorMessage } from '../../api/axios';
 
 import { useAuth } from '../../context/AuthContext';
 
@@ -99,7 +99,7 @@ const EmailStudio = () => {
       const res = await api.post('/ai/email/generate', form);
       setGeneratedEmail(res.data.data);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to generate email template.');
+      setError(getErrorMessage(err, 'Failed to generate email template.'));
     } finally {
       setLoading(false);
     }
@@ -139,7 +139,7 @@ const EmailStudio = () => {
       setShowConfirmModal(false);
       fetchCampaigns();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to dispatch email campaign.');
+      setError(getErrorMessage(err, 'Failed to dispatch email campaign.'));
     } finally {
       setSending(false);
     }

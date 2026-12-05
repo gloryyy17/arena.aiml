@@ -40,6 +40,9 @@ class EmailService {
     const isGmail = service === 'gmail' || explicitHost.toLowerCase().includes('gmail');
     const pass = isGmail ? rawPass.replace(/\s+/g, '') : rawPass;
 
+    const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
+    const brevoApiKey = (process.env.BREVO_API_KEY || '').trim();
+
     return {
       service,
       explicitHost,
@@ -50,23 +53,33 @@ class EmailService {
       rawPass,
       pass,
       isGmail,
+      resendApiKey,
+      brevoApiKey,
+      httpProvider: resendApiKey ? 'resend' : brevoApiKey ? 'brevo' : null,
     };
   }
 
   _initTransporter() {
-    const { service, explicitHost, port, secure, user, pass, isGmail } = this._resolveConfig();
+    const { service, explicitHost, port, secure, user, pass, isGmail, httpProvider } = this._resolveConfig();
 
-    const signature = `${service}|${explicitHost}|${port}|${secure}|${user}|${pass}`;
+    const signature = `${httpProvider}|${service}|${explicitHost}|${port}|${secure}|${user}|${pass}`;
     if (signature === this._activeConfigSignature && (this.transporter || !(user && pass))) {
       return;
     }
     this._activeConfigSignature = signature;
+
+    const timeoutOptions = {
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000,
+    };
 
     if (user && pass) {
       if (isGmail) {
         this.transporter = nodemailer.createTransport({
           service: 'gmail',
           auth: { user, pass },
+          ...timeoutOptions,
         });
         console.log(`[EmailService] Configured Gmail transporter for ${user}`);
       } else if (explicitHost) {
@@ -75,6 +88,7 @@ class EmailService {
           port,
           secure,
           auth: { user, pass },
+          ...timeoutOptions,
         });
         console.log(`[EmailService] Configured SMTP transporter with ${explicitHost}:${port}`);
       } else {
@@ -83,7 +97,11 @@ class EmailService {
       }
     } else {
       this.transporter = null;
-      console.log('[EmailService] SMTP credentials not configured (SMTP_USER/SMTP_PASS or EMAIL_USER/EMAIL_PASS). Will use live test SMTP transporter on dispatch.');
+      if (httpProvider) {
+        console.log(`[EmailService] Configured ${httpProvider.toUpperCase()} HTTPS email API.`);
+      } else {
+        console.log('[EmailService] SMTP credentials not configured (SMTP_USER/SMTP_PASS or EMAIL_USER/EMAIL_PASS). Will use live test SMTP transporter on dispatch.');
+      }
     }
   }
 
@@ -91,14 +109,99 @@ class EmailService {
     this._reloadEnv();
     this._initTransporter();
     const cfg = this._resolveConfig();
-    const configured = Boolean(this.transporter);
+    const smtpConfigured = Boolean(this.transporter);
+    const configured = Boolean(cfg.httpProvider || smtpConfigured);
+    const mode = cfg.httpProvider
+      ? `${cfg.httpProvider}-api`
+      : smtpConfigured
+      ? cfg.isGmail
+        ? 'gmail-smtp'
+        : 'smtp'
+      : 'ethereal-fallback';
+
     return {
       configured,
-      mode: configured ? (cfg.isGmail ? 'gmail-smtp' : 'smtp') : 'ethereal-fallback',
-      host: cfg.host || null,
-      port: cfg.port,
-      secure: cfg.secure,
+      mode,
+      host: cfg.httpProvider ? `api.${cfg.httpProvider}.com` : cfg.host || null,
+      port: cfg.httpProvider ? 443 : cfg.port,
+      secure: cfg.httpProvider ? true : cfg.secure,
     };
+  }
+
+  async _sendViaHttpProvider({ httpProvider, resendApiKey, brevoApiKey, from, toList, subject, html, text }) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+
+    try {
+      if (httpProvider === 'resend') {
+        const res = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${resendApiKey}`,
+          },
+          body: JSON.stringify({
+            from,
+            to: toList,
+            subject,
+            html,
+            text: text || undefined,
+          }),
+          signal: controller.signal,
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.message || data.error || `Resend API error (${res.status})`);
+        }
+        return {
+          success: true,
+          messageId: data.id || `resend-${Date.now()}`,
+          acceptedCount: toList.length,
+          rejectedCount: 0,
+          previewUrl: null,
+          fallbackUsed: false,
+        };
+      }
+
+      if (httpProvider === 'brevo') {
+        const fromMatch = from.match(/^(?:"?([^"<]+)"?\s*)?<([^>]+)>$/);
+        const sender = fromMatch
+          ? { name: (fromMatch[1] || 'Arena AIML').trim(), email: fromMatch[2].trim() }
+          : { name: 'Arena AIML', email: from.trim() };
+
+        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'api-key': brevoApiKey,
+          },
+          body: JSON.stringify({
+            sender,
+            to: toList.map((email) => ({ email })),
+            subject,
+            htmlContent: html,
+            textContent: text || undefined,
+          }),
+          signal: controller.signal,
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.message || `Brevo API error (${res.status})`);
+        }
+        return {
+          success: true,
+          messageId: data.messageId || `brevo-${Date.now()}`,
+          acceptedCount: toList.length,
+          rejectedCount: 0,
+          previewUrl: null,
+          fallbackUsed: false,
+        };
+      }
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async _createEtherealTransporter() {
@@ -137,7 +240,17 @@ class EmailService {
     this._reloadEnv();
     this._initTransporter();
 
-    const { user, host, rawPass, isGmail } = this._resolveConfig();
+    const { user, host, rawPass, isGmail, httpProvider } = this._resolveConfig();
+
+    if (httpProvider && !this.transporter) {
+      return {
+        configured: true,
+        verified: true,
+        user: user || 'http-api',
+        host: `api.${httpProvider}.com`,
+        error: null,
+      };
+    }
 
     if (!this.transporter) {
       const missingReason = user && rawPass && !host
@@ -221,8 +334,33 @@ class EmailService {
     const sanitizedHtml = this.sanitizeHTML(html);
 
     if (process.env.NODE_ENV !== 'test') {
-      const activeTransporter = await this._getTransporter();
+      this._reloadEnv();
+      this._initTransporter();
+      const cfg = this._resolveConfig();
       const fromAddress = this._normalizeFrom(from);
+
+      if (cfg.httpProvider) {
+        try {
+          const httpResult = await this._sendViaHttpProvider({
+            httpProvider: cfg.httpProvider,
+            resendApiKey: cfg.resendApiKey,
+            brevoApiKey: cfg.brevoApiKey,
+            from: fromAddress,
+            toList: emailList,
+            subject,
+            html: sanitizedHtml,
+            text,
+          });
+          console.log(`[EmailService] Email delivered via ${cfg.httpProvider.toUpperCase()} API to: ${emailList.join(', ')}`);
+          return httpResult;
+        } catch (httpErr) {
+          const apiErr = new Error(`Email API dispatch failed (${cfg.httpProvider}): ${httpErr.message}`);
+          apiErr.statusCode = 502;
+          throw apiErr;
+        }
+      }
+
+      const activeTransporter = await this._getTransporter();
 
       if (activeTransporter) {
         try {
@@ -290,11 +428,24 @@ class EmailService {
             throw authErr;
           }
 
+          const isTimeoutOrNetwork = /timeout|ETIMEDOUT|ECONNREFUSED|ENETUNREACH|ECONNRESET/i.test(err.message);
+          if (isTimeoutOrNetwork) {
+            const netErr = new Error(
+              `SMTP connection timed out (${err.message}). Render Free instances restrict outbound SMTP ports (465/587); configure RESEND_API_KEY or BREVO_API_KEY (HTTPS port 443) for reliable delivery on Render.`
+            );
+            netErr.statusCode = 502;
+            throw netErr;
+          }
+
           const smtpErr = new Error(`Email dispatch failed: ${err.message}`);
           smtpErr.statusCode = 502;
           throw smtpErr;
         }
       }
+
+      const missingErr = new Error('No email transporter is available right now. Configure RESEND_API_KEY, BREVO_API_KEY, or SMTP credentials.');
+      missingErr.statusCode = 503;
+      throw missingErr;
     }
 
     // Mock result for test suite

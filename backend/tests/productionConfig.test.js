@@ -23,6 +23,8 @@ const ENV_KEYS = [
   'EMAIL_USER',
   'EMAIL_PASS',
   'EMAIL_FROM',
+  'RESEND_API_KEY',
+  'BREVO_API_KEY',
 ];
 
 describe('Production AI Provider, Health Check & SMTP Configuration', () => {
@@ -274,6 +276,23 @@ describe('Production AI Provider, Health Check & SMTP Configuration', () => {
 
       expect(fetchSpy).toHaveBeenCalledTimes(2);
       expect(result.data).toEqual({ answer: 'Hello!' });
+    });
+
+    test('reports configured HTTPS email API mode when RESEND_API_KEY is set', async () => {
+      process.env.NODE_ENV = 'production';
+      process.env.RESEND_API_KEY = 're_test_key_123';
+
+      const res = await request(app).get('/api/health');
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.email).toEqual({
+        configured: true,
+        mode: 'resend-api',
+        host: 'api.resend.com',
+        port: 443,
+        secure: true,
+      });
+      expect(JSON.stringify(res.body)).not.toContain('re_test_key_123');
     });
   });
 });

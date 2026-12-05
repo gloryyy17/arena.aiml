@@ -33,6 +33,7 @@ Render can build and host both your **Express Backend** and **React Frontend** i
    - `SMTP_PORT`: `587` *(or `465` for implicit TLS)*
    - `SMTP_USER`: *(your SMTP username / email; legacy `EMAIL_USER` is also accepted)*
    - `SMTP_PASS`: *(your SMTP password or 16-character Gmail App Password; legacy `EMAIL_PASS` is also accepted)*
+   - `RESEND_API_KEY` or `BREVO_API_KEY`: *(recommended on Render Free Tier where outbound SMTP ports 465/587 are restricted — uses HTTPS port 443)*
    - `EMAIL_FROM`: `Arena AIML <events@arena.aiml>` *(optional sender header)*
 7. Click **Deploy Web Service**!
    Render will install dependencies, build the frontend (`frontend/dist`), and start the Express server which serves both the API and the React web app at your custom `https://arena-aiml.onrender.com` URL.
